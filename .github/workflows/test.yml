@@ -17,16 +17,17 @@ jobs:
       - id: mkcert
         uses: ./
 
-      - name: Serve a mkcert certificate and fetch it over trusted HTTPS
+      - name: Verify the CA is trusted
         shell: bash
         env:
           CA_CERT: ${{ steps.mkcert.outputs.ca-cert }}
         run: |
           set -euo pipefail
-          test -f "$CA_CERT"
           mkcert -cert-file cert.pem -key-file key.pem localhost
-          openssl s_server -quiet -accept 8443 -cert cert.pem -key key.pem -www &
-          trap 'kill $!' EXIT
-          sleep 1
-          curl -fsS --cacert "$CA_CERT" https://localhost:8443/ >/dev/null
-          curl -fsS https://localhost:8443/ >/dev/null # system trust store
+          openssl verify -CAfile "$CA_CERT" cert.pem
+          if [ "$RUNNER_OS" = Linux ]; then
+            openssl verify -CApath /etc/ssl/certs cert.pem
+            certutil -d "sql:$HOME/.pki/nssdb" -L | grep mkcert
+          else
+            security verify-cert -c cert.pem -p ssl -s localhost
+          fi
