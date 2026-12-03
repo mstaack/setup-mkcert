@@ -51,9 +51,14 @@ runs:
         echo "$dir" >> "$GITHUB_PATH"
 
         if [ "$INSTALL_CA" = true ]; then
-          # certutil adds the CA to the NSS store (Chrome, Chromium, Firefox); the runner's package lists suffice.
-          if [ "$RUNNER_OS" = Linux ] && ! command -v certutil >/dev/null; then
-            sudo apt-get install -qq -y libnss3-tools >/dev/null
+          # mkcert only adds the CA to NSS databases that exist: create Chrome/Chromium's (~/.pki/nssdb).
+          # libnss3-tools (certutil) is in the runner's package lists, no apt-get update needed.
+          if [ "$RUNNER_OS" = Linux ]; then
+            command -v certutil >/dev/null || sudo apt-get install -qq -y libnss3-tools >/dev/null
+            if [ ! -f "$HOME/.pki/nssdb/cert9.db" ]; then
+              mkdir -p "$HOME/.pki/nssdb"
+              certutil -d "sql:$HOME/.pki/nssdb" -N --empty-password
+            fi
           fi
           "$bin" -install
         fi

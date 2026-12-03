@@ -4,8 +4,9 @@ GitHub Action that installs [mkcert](https://github.com/FiloSottile/mkcert) and 
 serve locally-trusted HTTPS (e.g. `https://*.myapp.test` for end-to-end tests).
 
 - Downloads the official release binary (v1.4.4) and verifies its SHA-256 — no `apt-get update`, no Homebrew.
-- Runs `mkcert -install`: the CA lands in the system trust store and, on Linux, the NSS store (Chrome, Chromium,
-  Firefox; installs `libnss3-tools` if `certutil` is missing).
+- Runs `mkcert -install`: the CA lands in the system trust store and, on Linux, in Chrome/Chromium's NSS database
+  (`~/.pki/nssdb`, created if missing; installs `libnss3-tools` if `certutil` is missing), so Playwright's Chromium
+  trusts it too.
 - Puts `mkcert` on `PATH` for later steps.
 
 Runners: Linux (x64, ARM64, ARM) and macOS (x64, ARM64).
