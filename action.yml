@@ -1,0 +1,63 @@
+name: Setup mkcert
+description: Install mkcert (checksum-verified release binary) and trust its local CA, without apt-get update or Homebrew.
+author: mstaack
+branding:
+  icon: lock
+  color: green
+
+inputs:
+  install-ca:
+    description: Run `mkcert -install` to create the local CA and add it to the system (and on Linux the NSS) trust store
+    default: 'true'
+
+outputs:
+  caroot:
+    description: Directory holding the CA (`mkcert -CAROOT`)
+    value: ${{ steps.setup.outputs.caroot }}
+  ca-cert:
+    description: Path of the CA certificate (rootCA.pem), e.g. for NODE_EXTRA_CA_CERTS
+    value: ${{ steps.setup.outputs.ca-cert }}
+
+runs:
+  using: composite
+  steps:
+    - id: setup
+      shell: bash
+      env:
+        INSTALL_CA: ${{ inputs.install-ca }}
+      run: |
+        set -euo pipefail
+        version=v1.4.4
+
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64)   platform=linux-amd64  sha256=6d31c65b03972c6dc4a14ab429f2928300518b26503f58723e532d1b0a3bbb52 ;;
+          Linux-ARM64) platform=linux-arm64  sha256=b98f2cc69fd9147fe4d405d859c57504571adec0d3611c3eefd04107c7ac00d0 ;;
+          Linux-ARM)   platform=linux-arm    sha256=2f22ff62dfc13357e147e027117724e7ce1ff810e30d2b061b05b668ecb4f1d7 ;;
+          macOS-X64)   platform=darwin-amd64 sha256=a32dfab51f1845d51e810db8e47dcf0e6b51ae3422426514bf5a2b8302e97d4e ;;
+          macOS-ARM64) platform=darwin-arm64 sha256=c8af0df44bce04359794dad8ea28d750437411d632748049d08644ffb66a60c6 ;;
+          *) echo "::error::setup-mkcert: unsupported runner $RUNNER_OS/$RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+
+        dir="$RUNNER_TOOL_CACHE/mkcert/$version/$platform"
+        bin="$dir/mkcert"
+        if [ ! -x "$bin" ]; then
+          mkdir -p "$dir"
+          curl -fsSL --retry 3 -o "$bin.tmp" \
+            "https://github.com/FiloSottile/mkcert/releases/download/$version/mkcert-$version-$platform"
+          echo "$sha256  $bin.tmp" | shasum -a 256 -c - >/dev/null
+          chmod +x "$bin.tmp"
+          mv "$bin.tmp" "$bin"
+        fi
+        echo "$dir" >> "$GITHUB_PATH"
+
+        if [ "$INSTALL_CA" = true ]; then
+          # certutil adds the CA to the NSS store (Chrome, Chromium, Firefox); the runner's package lists suffice.
+          if [ "$RUNNER_OS" = Linux ] && ! command -v certutil >/dev/null; then
+            sudo apt-get install -qq -y libnss3-tools >/dev/null
+          fi
+          "$bin" -install
+        fi
+
+        caroot="$("$bin" -CAROOT)"
+        echo "caroot=$caroot" >> "$GITHUB_OUTPUT"
+        echo "ca-cert=$caroot/rootCA.pem" >> "$GITHUB_OUTPUT"
